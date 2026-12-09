@@ -1,7 +1,8 @@
 # HySkyCalc
 
-Minion-Rechner für Hypixel SkyBlock: Setups konfigurieren (Minion, Tier, Anzahl, Treibstoff, Upgrades, Speicher, Beacon, Kristalle, Mayor, AFK-Pets), Gewinn pro Tag und Füllzeit berechnen, Bestenliste der profitabelsten Setups.
+Hypixel SkyBlock profit tools.
 
-- Live-Bazaar-Preise von `api.hypixel.net` (Fallback: Bazaar-Spiegel auf GitHub), alle 5 Minuten aktualisiert.
-- Minion-Daten (Speed, Drops, Speicher, Upgrades) aus Herodirks Minion Calculator (Datenversion 4), Speeds mit den Item-Lores aus dem NEU-Repo abgeglichen.
-- Minion-Köpfe werden aus den offiziellen Skin-Texturen (`textures.minecraft.net`) gerendert.
+- **Minions:** calculate one custom minion setup (tier, fuel, upgrades, storage, beacon, crystals, mayor perks, AFK pets) and rank the best setups, including hypermaxed ones, by sell method (Insta-sell, Sell offer, NPC, Enchanted Hopper, All).
+- Bazaar Flips, Craft Flips, Slayers, Fishing: coming soon.
+
+Live Bazaar prices come from `api.hypixel.net` (fallback: a Bazaar mirror on GitHub) and refresh every 5 minutes. Minion data (speed, drops, storage, upgrades) comes from Herodirk's Minion Calculator (data version 4), with speeds checked against the NEU repo item lore. Minion heads are rendered from the official skin textures.
