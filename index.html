@@ -170,7 +170,7 @@ tr.risk td{background:rgba(255,70,70,.10)}tr.risk td:first-child{box-shadow:inse
 <div class="card" id="cfc"></div><div id="cfout" style="margin-top:20px"></div></section>
 <section id="p-slayers" class="view hide"><div class="head"><div><h1>Slayers.</h1><p class="lead">Average profit per boss and per hour for every slayer and tier, and which RNG meter drop pays the most.</p></div></div>
 <div class="pills" id="slp"></div><div class="grid"><div class="card"><h2>Your settings</h2><div class="fields" id="slf"></div></div><div id="slsum"></div></div><div id="slout" style="margin-top:20px"></div></section>
-<section id="p-fusing" class="view hide"><div class="head"><div><h1>Fusing.</h1><p class="lead">Shard fusion profits.</p></div></div><div class="soonbox"><b>Coming soon</b>This tab is reserved for shard fusing.</div></section>
+<section id="p-fusing" class="view hide"><div class="head"><div><h1>Fusing.</h1><p class="lead">Every shard fusion ranked by profit per hour, single fusions and multi-step chains. Ease % shows how hard the shards are to buy and sell. Red rows look fragile or manipulated.</p></div></div><div class="card" id="fuc"></div><div id="fuout" style="margin-top:20px"></div></section>
 <section id="p-fishing" class="view hide"><div class="head"><div><h1>Fishing.</h1><p class="lead">Sea creature and trophy fish profits.</p></div></div><div class="soonbox"><b>Coming soon</b>This tab is reserved for fishing profits.</div></section>
 </main>
 </div>
@@ -376,8 +376,8 @@ function buyAt(id,how){const p=BP[id];if(!p)return null;return how==='bo'?(p[0]>
 function sellAt(id,how){const p=BP[id];if(!p)return null;const v=how==='so'?(p[1]>0?p[1]-0.1:null):(p[0]>0?p[0]:null);return v==null?null:v*mtax()}
 function buyRate(id,how){const p=BP[id];return how==='bo'?p[4]/168:Math.max(p[3],1)}// items per hour you can get
 function sellRate(id,how){const p=BP[id];return how==='so'?p[5]/168:Math.max(p[2],1)}
-function risk(id){const p=BP[id];if(!p)return['No Bazaar data'];const f=[];const wk=Math.min(p[4],p[5]);
- if(wk<MK.minwk)f.push('Low volume ('+fmt(wk)+'/wk)');
+function risk(id,minwk=MK.minwk){const p=BP[id];if(!p)return["No Bazaar data"];const f=[];const wk=Math.min(p[4],p[5]);
+ if(wk<minwk)f.push('Low volume ('+fmt(wk)+'/wk)');
  if(Math.min(p[6],p[7])<4)f.push('Few orders');
  if(p[1]>0&&p[0]>0&&(p[1]-p[0])/p[1]>0.6)f.push('Huge spread');
  for(const [a,b,l] of [[p[0],p[8],'Sell'],[p[1],p[9],'Buy']])if(a>0&&b>0){const ch=a/b-1;if(Math.abs(ch)>0.4)f.push(l+' price '+(ch>0?'+':'')+fmt(ch*100)+'% in 24h')}
@@ -449,12 +449,87 @@ function renderSlayers(){$('#slp').innerHTML=SLK.map(k=>`<button class="pill${SS
  document.querySelectorAll('#slout [data-t]').forEach(b=>b.onclick=()=>{SS.tier=+b.dataset.t;saveSS();renderSlayers()})}
 // ---------- AH prices ----------
 async function loadAH(){for(const u of ['https://moulberry.codes/lowestbin.json','https://volcmc.github.io/hsb-economy-api/v1/prices.json']){try{const r=await fetch(u,{cache:'no-store'});const j=await r.json();const src=j.prices||j;const o={};for(const [k,v] of Object.entries(src)){const n=typeof v==='number'?v:v&&(v.lowest_bin||v.lowestBin||v.price||v.median);if(n>0)o[k]=n}if(Object.keys(o).length>100){AH=o;renderMarkets();return}}catch(e){}}}
-function renderMarkets(){if(S.page==='bazaar')renderBazaar();if(S.page==='craft')renderCraft();if(S.page==='slayers')renderSlayers()}
+function renderMarkets(){if(S.page==='fusing')renderFusing();if(S.page==='bazaar')renderBazaar();if(S.page==='craft')renderCraft();if(S.page==='slayers')renderSlayers()}
 marketControls($('#bzc'),renderBazaar);marketControls($('#cfc'),renderCraft,'<label class="f"><span>Forge slots</span><input type="number" id="cfc-forge" value="'+MK.forge+'" min="1" max="7"></label>');
+
+// ---------- fusing ----------
+const FSD={tab:'single',mode:'boso',sort:'time',budget:10e6,share:10,click:2,croc:0,steps:3,minwk:2000,flip:false,hide:false,q:''};
+let FS;try{FS={...FSD,...JSON.parse(localStorage.getItem('hyskycalc-fuse')||'{}')}}catch(e){FS={...FSD}}
+const saveFS=()=>{try{localStorage.setItem('hyskycalc-fuse',JSON.stringify(FS))}catch(e){}};
+let FD=null,FDload=null;
+async function loadFusion(){if(FD)return FD;if(FDload)return FDload;
+ FDload=(async()=>{try{const r=await fetch('fusion.json');if(!r.ok)throw 0;FD=await r.json()}catch(e){
+  const r=await fetch('https://raw.githubusercontent.com/Campionnn/SkyShards/master/public/fusion-data.json');const j=await r.json();const keys=Object.keys(j.shards),ix={};keys.forEach((k,i)=>ix[k]=i);
+  FD={s:keys.map(k=>{const s=j.shards[k];return[s.internal_id,s.name,s.rarity[0].toUpperCase(),s.fuse_amount,s.family,/Reptile/.test(s.family)?1:0]}),r:[]};
+  for(const [o,d] of Object.entries(j.recipes))for(const [q,l] of Object.entries(d)){const row=[ix[o],+q];for(const [a,b] of l)row.push(ix[a],ix[b]);FD.r.push(row)}}
+  return FD})();return FDload}
+const RCOL={C:'#cfcfd8',U:'#6ee07a',R:'#6aa8ff',E:'#c77dff',L:'#ffc35a'};
+const shn=i=>`<span style="color:${RCOL[FD.s[i][2]]||'inherit'}">${esc(FD.s[i][1])}</span>`;
+function fuseCtl(){const el=$('#fuc');const ex=FS.tab==='multi'?num('fu-steps','Max fusion steps',FS.steps,2,5):'';
+ el.innerHTML=`<div class="row"><span class="lbl">Show</span><button class="pill${FS.tab==='single'?' on':''}" data-ft="single">Single fusions</button><button class="pill${FS.tab==='multi'?' on':''}" data-ft="multi">Multi-step fusions</button></div>
+ <div class="row" style="margin-top:10px"><span class="lbl">Method</span>${Object.entries(MODES).map(([k,v])=>`<button class="pill${FS.mode===k?' on':''}" data-fm="${k}">${v[0]}</button>`).join('')}</div>
+ <div class="row" style="margin-top:10px"><span class="lbl">Rank by</span><button class="pill${FS.sort==='time'?' on':''}" data-fs="time">Profit/h incl. buy + sell time</button><button class="pill${FS.sort==='fuse'?' on':''}" data-fs="fuse">Profit/h fusing only</button><button class="pill${FS.sort==='each'?' on':''}" data-fs="each">Profit per fusion</button></div>
+ <div class="fields sec">${ctl('fu-bud','Budget per batch (coins)',FS.budget,1e6)}${ctl('fu-share','Your share of trade volume (%)',FS.share,1,1)}${num('fu-click','Seconds per fusion (clicking)',FS.click,0.5,60,0.5)}${num('fu-croc','Crocodile pet level (reptile output)',FS.croc,0,100)}${ex}${ctl('fu-minwk','Low-volume flag below (shards/week)',FS.minwk,500)}<input type="search" id="fu-q" placeholder="Search shard" value="${esc(FS.q)}" style="align-self:end">${chk('fu-flip','Bazaar Flipper accessory',FS.flip)}${chk('fu-hide','Hide risky fusions',FS.hide)}</div>`;
+ el.querySelectorAll('[data-ft]').forEach(b=>b.onclick=()=>{FS.tab=b.dataset.ft;saveFS();fuseCtl();renderFusing()});
+ el.querySelectorAll('[data-fm]').forEach(b=>b.onclick=()=>{FS.mode=b.dataset.fm;saveFS();fuseCtl();renderFusing()});
+ el.querySelectorAll('[data-fs]').forEach(b=>b.onclick=()=>{FS.sort=b.dataset.fs;saveFS();fuseCtl();renderFusing()});
+ const rd=()=>{FS.budget=Math.max(0,+$('#fu-bud').value||0);FS.share=Math.max(0.1,+$('#fu-share').value||10);FS.click=Math.max(0.5,+$('#fu-click').value||2);FS.croc=Math.max(0,Math.min(100,+$('#fu-croc').value||0));const st=$('#fu-steps');if(st)FS.steps=Math.max(2,Math.min(5,+st.value||3));FS.minwk=Math.max(0,+$('#fu-minwk').value||0);FS.q=$('#fu-q').value;FS.flip=$('#fu-flip').checked;FS.hide=$('#fu-hide').checked;saveFS();renderFusing()};
+ el.querySelectorAll('input').forEach(i=>{i.onchange=rd;if(i.type==='search')i.oninput=rd})}
+// market helpers with the fusing settings (tax, share)
+function fPrices(){const [,bh,sh]=MODES[FS.mode];const tax=1-(0.0125-(FS.flip?0.00125:0));const n=FD.s.length;const buy=new Float64Array(n),sell=new Float64Array(n),br=new Float64Array(n),sr=new Float64Array(n);
+ for(let i=0;i<n;i++){const id=FD.s[i][0],p=BP[id];if(!p){buy[i]=Infinity;continue}
+  buy[i]=bh==='bo'?(p[0]>0?p[0]+0.1:Infinity):(p[1]>0?p[1]:Infinity);
+  sell[i]=(sh==='so'?(p[1]>0?p[1]-0.1:0):(p[0]>0?p[0]:0))*tax;
+  br[i]=bh==='bo'?p[4]/168:Math.max(p[3],0);sr[i]=sh==='so'?p[5]/168:Math.max(p[2],0)}
+ return{bh,sh,buy,sell,br,sr}}
+const crocM=()=>1+2*FS.croc/100;
+// one batch: needs {shardIdx: amount per output unit}, fusions per output unit, cost per unit, out shard
+function batch(M,out,needs,fus,cost){const unitProfit=M.sell[out]-cost;if(!(unitProfit>-Infinity)||!isFinite(cost)||cost<=0)return null;const sh=FS.share/100;
+ let U=FS.budget/cost;const insta=[M.bh==='ib',M.sh==='is'];
+ for(const [i,a] of Object.entries(needs)){if(insta[0])U=Math.min(U,M.br[i]/a)}if(insta[1])U=Math.min(U,M.sr[out]);
+ U=Math.min(U,1e6);if(U*fus<1)return null;
+ let tBuy=0;const ease={};for(const [i,a] of Object.entries(needs)){const need=a*U;const rate=insta[0]?Infinity:sh*M.br[i];const t=need/rate;tBuy=Math.max(tBuy,isFinite(t)?t:Infinity);ease[i]=insta[0]?Math.min(100,M.br[i]/need*100):Math.min(100,rate/need*100)}
+ const sRate=insta[1]?Infinity:sh*M.sr[out];const tSell=insta[1]?0:U/sRate;const easeOut=insta[1]?Math.min(100,M.sr[out]/U*100):Math.min(100,sRate/U*100);
+ const tFuse=U*fus*FS.click/3600;const T=tBuy+tFuse+tSell;const prof=unitProfit*U;
+ return{U,fus:U*fus,prof,perFusion:unitProfit/fus,phTime:T>0&&isFinite(T)?prof/T:0,phFuse:unitProfit/fus*3600/FS.click,T,tBuy,tSell,tFuse,ease,easeOut}}
+const fKey=x=>FS.sort==='time'?x.b.phTime:FS.sort==='fuse'?x.b.phFuse:x.b.perFusion;
+function fRisk(idxs){const f=new Set();for(const i of idxs)for(const x of risk(FD.s[i][0],FS.minwk))f.add(FD.s[i][1]+': '+x);return[...f]}
+function singleRows(M){const best=new Map();const cm=crocM();const q=FS.q.trim().toLowerCase();
+ for(const row of FD.r){const o=row[0];if(!(M.sell[o]>0))continue;if(q&&!FD.s[o][1].toLowerCase().includes(q))continue;
+  for(let k=2;k<row.length;k+=2){const a=row[k],b=row[k+1];const fa=FD.s[a][3],fb=FD.s[b][3];const cost=fa*M.buy[a]+fb*M.buy[b];if(!isFinite(cost))continue;
+   const qe=row[1]*(FD.s[a][5]||FD.s[b][5]?cm:1);const needs={};needs[a]=(needs[a]||0)+fa/qe;needs[b]=(needs[b]||0)+fb/qe;
+   const bt=batch(M,o,needs,1/qe,cost/qe);if(!bt)continue;const x={o,a,bi:b,fa,fb,q:qe,cost:cost/qe,b:bt};const cur=best.get(o);if(!cur||fKey(x)>fKey(cur))best.set(o,x)}}
+ const out=[];for(const x of best.values()){x.f=fRisk([x.o,x.a,x.bi]);if(FS.hide&&x.f.length)continue;out.push(x)}out.sort((a,b)=>fKey(b)-fKey(a));return out}
+let MCACHE={};
+function multiRows(M){const n=FD.s.length,K=FS.steps,cm=crocM();const ck=[M.bh,FS.croc,K,PV].join();let C,CH;if(MCACHE.k===ck){C=MCACHE.C;CH=MCACHE.CH}else{C=[Float64Array.from(M.buy)];CH=[new Int32Array(n).fill(-1)];
+ for(let k=1;k<=K;k++){const prev=C[k-1],c=Float64Array.from(prev),ch=new Int32Array(n).fill(-1);
+  for(let ri=0;ri<FD.r.length;ri++){const row=FD.r[ri],o=row[0];for(let j=2;j<row.length;j+=2){const a=row[j],b=row[j+1];const qe=row[1]*(FD.s[a][5]||FD.s[b][5]?cm:1);const v=(FD.s[a][3]*prev[a]+FD.s[b][3]*prev[b])/qe;if(v<c[o]-1e-9){c[o]=v;ch[o]=ri*65536+j}}}
+  C.push(c);CH.push(ch)}MCACHE={k:ck,C,CH}}
+ const expand=(s,k,units,acc,depth)=>{const ch=k>0?CH[k][s]:-1;if(ch<0){if(k>0)return expand(s,k-1,units,acc,depth);acc.needs[s]=(acc.needs[s]||0)+units;return}
+  const row=FD.r[Math.floor(ch/65536)],j=ch%65536,a=row[j],b=row[j+1];const qe=row[1]*(FD.s[a][5]||FD.s[b][5]?cm:1);const f=units/qe;acc.fus+=f;acc.steps.push([depth,a,b,s,FD.s[a][3]*f,FD.s[b][3]*f,f]);acc.depth=Math.max(acc.depth,depth+1);
+  expand(a,k-1,FD.s[a][3]*f,acc,depth+1);expand(b,k-1,FD.s[b][3]*f,acc,depth+1)};
+ const q=FS.q.trim().toLowerCase();const out=[];
+ for(let s=0;s<n;s++){if(!(M.sell[s]>0)||!isFinite(C[K][s])||CH.every(ch=>ch[s]<0))continue;if(q&&!FD.s[s][1].toLowerCase().includes(q))continue;
+  const acc={needs:{},fus:0,steps:[],depth:0};expand(s,K,1,acc,0);if(acc.depth<2)continue;
+  const bt=batch(M,s,acc.needs,acc.fus,C[K][s]);if(!bt)continue;const idx=[s,...Object.keys(acc.needs).map(Number)];const x={o:s,acc,cost:C[K][s],b:bt,f:fRisk(idx)};if(FS.hide&&x.f.length)continue;out.push(x)}
+ out.sort((a,b)=>fKey(b)-fKey(a));return out}
+const easeTag=v=>`<span class="note" style="color:${v>=80?'#7be38a':v>=30?'#ffd27a':'#ff8a8a'}">${fmt(v)}%</span>`;
+async function renderFusing(){const el=$('#fuout');if(!FD){el.innerHTML='<div class="card"><p class="note">Loading all shard fusion recipes…</p></div>';try{await loadFusion()}catch(e){el.innerHTML='<div class="card"><p class="note">Could not load the fusion recipes. Check your connection and reload.</p></div>';return}}
+ const M=fPrices();const multi=FS.tab==='multi';const rows=multi?multiRows(M):singleRows(M);const top=rows.slice(0,100);const safe=rows.filter(r=>!r.f.length&&r.b.prof>0);
+ const nRec=FD.r.reduce((a,r)=>a+(r.length-2)/2,0);
+ const lbl=FS.sort==='time'?'Profit/h incl. buy + sell':FS.sort==='fuse'?'Profit/h fusing only':'Profit per fusion';
+ const body=top.map((x,i)=>{let what;
+  if(!multi)what=`<div>${shn(x.o)}${x.q!==1?' ×'+fmt(x.q,x.q%1?2:0):''}</div><div class="ing">${x.fa}× ${shn(x.a)} ${easeTag(x.b.ease[x.a])} + ${x.fb}× ${shn(x.bi)} ${easeTag(x.b.ease[x.bi])}</div>`;
+  else{const sm=new Map();for(const s of x.acc.steps.slice().sort((a,b)=>b[0]-a[0])){const k=s[1]+','+s[2]+','+s[3];sm.set(k,[s,(sm.get(k)||[0,0])[1]+1])}const st=[...sm.values()];what=`<div>${shn(x.o)} <span class="tag">${x.acc.depth} steps · ${fmt(x.acc.fus,2)} fusions/shard</span></div><div class="ing">Buy: ${Object.entries(x.acc.needs).map(([i,a])=>fmt(a,a%1?2:0)+'× '+shn(+i)+' '+easeTag(x.b.ease[i])).join(', ')}</div><div class="ing">${st.map(([s,c])=>`${c>1?c+'× ':''}${shn(s[1])} + ${shn(s[2])} → ${shn(s[3])}`).join(' &nbsp;›&nbsp; ')}</div>`}
+  return `<tr class="${x.f.length?'risk':''}" style="animation-delay:${Math.min(i,25)*20}ms"><td>${i+1}</td><td>${what}</td><td class="n">${coins(x.cost)}</td><td class="n">${coins(M.sell[x.o])}</td><td class="n ${x.b.perFusion>0?'gold':'warn'}">${coins(x.b.perFusion)}</td><td class="n">${fmt(x.b.fus)}</td><td class="n">${dur(x.b.T*3600)}</td><td class="n gold">${coins(x.b.phTime)}</td><td class="n">${coins(x.b.phFuse)}</td><td class="n">${easeTag(x.b.easeOut)}</td><td>${x.f.slice(0,3).map(y=>`<span class="flag">${esc(y)}</span>`).join('')}${x.f.length>3?`<span class="flag">+${x.f.length-3} more</span>`:''}</td></tr>`}).join('');
+ el.innerHTML=`<div class="stat"><div><span class="lab">${multi?'Profitable chains':'Profitable fusions'}</span><b>${fmt(rows.filter(r=>r.b.prof>0).length)}</b></div><div><span class="lab">Of those not flagged</span><b>${fmt(safe.length)}</b></div><div><span class="lab">Best safe, ${esc(lbl.toLowerCase())}</span><b class="gold">${safe[0]?coins(fKey(safe[0])):'–'}</b></div></div>
+ <div class="card"><div class="scroll"><table class="rank"><thead><tr><th>#</th><th>${multi?'Chain (inputs with buy ease)':'Fusion (inputs with buy ease)'}</th><th class="n">Cost / shard</th><th class="n">Sell (after tax)</th><th class="n">Profit / fusion</th><th class="n">Fusions / batch</th><th class="n">Batch time</th><th class="n">Profit/h incl. market</th><th class="n">Profit/h fusing</th><th class="n">Sell ease</th><th>Risk</th></tr></thead><tbody>${body||'<tr><td colspan="11">Nothing matches.</td></tr>'}</tbody></table></div>
+ <p class="note">${fmt(FD.s.length)} shards and ${fmt(nRec)} fusion recipes (data: SkyShards by Campion, MIT). Ease % = how much of your batch the Bazaar fills within one hour at your ${fmt(FS.share)}% share of the volume (insta methods: how much of the batch the current order book covers). Green ≥ 80%, yellow ≥ 30%, red below. Batch time = buying + ${fmt(FS.click,1)} s per fusion + selling. A batch is what your budget buys. ${multi?'Multi-step chains use the cheapest way to make each shard within '+FS.steps+' steps; intermediate shards are fused, not bought. Only chains with at least 2 steps are listed.':'For each result the best input pair for the chosen ranking is shown.'} Reptile recipes include your Crocodile bonus.</p></div>`}
+fuseCtl();
 
 // ---------- navigation ----------
 const PAGES=[['minions','Minions','<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>'],['bazaar','Bazaar Flips','<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'],['craft','Craft Flips','<path d="M14 4l6 6-9 9H5v-6zM12 6l6 6"/>'],['slayers','Slayers','<path d="M5 19L19 5M14 5h5v5M5 14l5 5"/>'],['fishing','Fishing','<path d="M3 12c4-6 10-6 14 0-4 6-10 6-14 0zM17 12l4-3v6z"/>'],['fusing','Fusing','<path d="M12 3l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/>']];
-const navHtml=PAGES.map(([k,l,ic])=>`<button class="nav" data-p="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${l}${['fishing','fusing'].includes(k)?'<span class="soon">soon</span>':''}</button>`).join('');
+const navHtml=PAGES.map(([k,l,ic])=>`<button class="nav" data-p="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${l}${k==='fishing'?'<span class="soon">soon</span>':''}</button>`).join('');
 $('#nav').innerHTML=navHtml;$('#mtop').innerHTML=navHtml;
 function showPage(p){if(!PAGES.some(x=>x[0]===p))p='minions';S.page=p;save();document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
  for(const [k] of PAGES){const el=$('#p-'+k);const on=k===p;if(on&&el.classList.contains('hide')){el.classList.remove('hide');el.style.animation='none';el.offsetHeight;el.style.animation=''}else if(!on)el.classList.add('hide')}
