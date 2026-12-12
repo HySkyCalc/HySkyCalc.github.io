@@ -109,6 +109,8 @@ tbody tr:hover td{background:#0f0f17}
 tr.risk td{background:rgba(255,70,70,.10)}tr.risk td:first-child{box-shadow:inset 3px 0 0 #ff5a5a}tr.risk:hover td{background:rgba(255,70,70,.16)}
 .flag{display:inline-block;font-size:11px;border-radius:999px;padding:2px 8px;margin:2px 4px 2px 0;background:rgba(255,90,90,.15);color:#ffb3b3;border:1px solid rgba(255,90,90,.35);white-space:nowrap}
 .ing{font-size:12px;color:var(--mut)}
+.mfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}.mfi{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:16px;background:var(--p1);transition:border-color .2s,background .2s}.mfi.on{border-color:var(--v);background:rgba(91,80,214,.12)}.mfi select,.mfi input[type=number]{width:auto;max-width:150px;min-height:36px}
+
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .lbl{font-size:13px;color:var(--mut);margin-right:4px}
 .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:18px}
@@ -170,6 +172,7 @@ tr.risk td{background:rgba(255,70,70,.10)}tr.risk td:first-child{box-shadow:inse
 <div class="card" id="cfc"></div><div id="cfout" style="margin-top:20px"></div></section>
 <section id="p-slayers" class="view hide"><div class="head"><div><h1>Slayers.</h1><p class="lead">Average profit per boss and per hour for every slayer and tier, and which RNG meter drop pays the most.</p></div></div>
 <div class="pills" id="slp"></div><div class="grid"><div class="card"><h2>Your settings</h2><div class="fields" id="slf"></div></div><div id="slsum"></div></div><div id="slout" style="margin-top:20px"></div></section>
+<section id="p-magic" class="view hide"><div class="head"><div><h1>Magic Find.</h1><p class="lead">Work out your real drop chances, and tick off every Magic Find source you have.</p></div></div><div class="pills"><button class="pill on" data-mfs="calc">Drop calculator</button><button class="pill" data-mfs="list">All Magic Find sources</button></div><div id="mf-calc"><div class="card" id="mfc"></div><div id="mfr" style="margin-top:20px"></div></div><div id="mf-list" class="hide"><div id="mfl"></div></div></section>
 <section id="p-fusing" class="view hide"><div class="head"><div><h1>Fusing.</h1><p class="lead">Every shard fusion ranked by profit per hour, single fusions and multi-step chains. Ease % shows how hard the shards are to buy and sell. Red rows look fragile or manipulated.</p></div></div><div class="card" id="fuc"></div><div id="fuout" style="margin-top:20px"></div></section>
 <section id="p-fishing" class="view hide"><div class="head"><div><h1>Fishing.</h1><p class="lead">Sea creature and trophy fish profits.</p></div></div><div class="soonbox"><b>Coming soon</b>This tab is reserved for fishing profits.</div></section>
 </main>
@@ -449,7 +452,7 @@ function renderSlayers(){$('#slp').innerHTML=SLK.map(k=>`<button class="pill${SS
  document.querySelectorAll('#slout [data-t]').forEach(b=>b.onclick=()=>{SS.tier=+b.dataset.t;saveSS();renderSlayers()})}
 // ---------- AH prices ----------
 async function loadAH(){for(const u of ['https://moulberry.codes/lowestbin.json','https://volcmc.github.io/hsb-economy-api/v1/prices.json']){try{const r=await fetch(u,{cache:'no-store'});const j=await r.json();const src=j.prices||j;const o={};for(const [k,v] of Object.entries(src)){const n=typeof v==='number'?v:v&&(v.lowest_bin||v.lowestBin||v.price||v.median);if(n>0)o[k]=n}if(Object.keys(o).length>100){AH=o;renderMarkets();return}}catch(e){}}}
-function renderMarkets(){if(S.page==='fusing')renderFusing();if(S.page==='bazaar')renderBazaar();if(S.page==='craft')renderCraft();if(S.page==='slayers')renderSlayers()}
+function renderMarkets(){if(S.page==='magic')showMFSub(MF.sub||'calc');if(S.page==='fusing')renderFusing();if(S.page==='bazaar')renderBazaar();if(S.page==='craft')renderCraft();if(S.page==='slayers')renderSlayers()}
 marketControls($('#bzc'),renderBazaar);marketControls($('#cfc'),renderCraft,'<label class="f"><span>Forge slots</span><input type="number" id="cfc-forge" value="'+MK.forge+'" min="1" max="7"></label>');
 
 // ---------- fusing ----------
@@ -527,8 +530,94 @@ async function renderFusing(){const el=$('#fuout');if(!FD){el.innerHTML='<div cl
  <p class="note">${fmt(FD.s.length)} shards and ${fmt(nRec)} fusion recipes (data: SkyShards by Campion, MIT). Ease % = how much of your batch the Bazaar fills within one hour at your ${fmt(FS.share)}% share of the volume (insta methods: how much of the batch the current order book covers). Green ≥ 80%, yellow ≥ 30%, red below. Batch time = buying + ${fmt(FS.click,1)} s per fusion + selling. A batch is what your budget buys. ${multi?'Multi-step chains use the cheapest way to make each shard within '+FS.steps+' steps; intermediate shards are fused, not bought. Only chains with at least 2 steps are listed.':'For each result the best input pair for the chosen ranking is shown.'} Reptile recipes include your Crocodile bonus.</p></div>`}
 fuseCtl();
 
+// ---------- magic find ----------
+// [key, name, group, options ([label,mf] tiers) or [min,max] number range, situational condition or '']
+const MFS=[
+ ['booster','Booster Cookie','Consumables',[['Active',10]],''],
+ ['potion','Magic Find Potion','Consumables',[['I',2.5],['II',5],['III',7.5],['IV',10]],''],
+ ['jar','Celestial Mason Jar','Consumables',[['Used',1]],''],
+ ['gift','Divine Gift','Consumables',[1,5],''],
+ ['shelf',"Diana's Bookshelf",'Consumables',[['Used',1]],''],
+ ['ladder',"Necron's Ladder",'Consumables',[['Used',1]],''],
+ ['cake','Century Cake (Next Dungeon Floor)','Consumables',[['Active',1]],''],
+ ['stew','Year of the Witch stew','Consumables',[1,3],'Most mob types (not Mythological, Pest, Timid, Spooky)'],
+ ['clover','Four-leaf Clover','Accessories',[['Owned',4]],''],
+ ['codex',"Beastslayer's Codex",'Accessories',[['Owned',1]],''],
+ ['anguish','Anguish line','Accessories',[['Talisman',0.5],['Ring',1],['Artifact',1.5]],''],
+ ['pulse','Pulse line','Accessories',[['Ring',0.5],['Artifact',1],['Relic',1.5],['Heirloom',2]],''],
+ ['odger',"Odger's Tooth line",'Accessories',[['Bronze',1],['Silver',2],['Gold',3],['Diamond',4]],''],
+ ['shark','Shark Tooth line','Accessories',[['Talisman',1],['Ring',2],['Artifact',3],['Relic',4],['Heirloom',5]],''],
+ ['appl',"Applicant's Statement line",'Accessories',[["Applicant's Statement",1],["Student's Studies",2],["Master's Thesis",3],["PhD's Grimoire",4]],''],
+ ['greed','Crown of Greed','Armor & equipment',[['Worn',5]],''],
+ ['avarice','Crown of Avarice','Armor & equipment',[1,10],''],
+ ['magma','Magma Lord Armor','Armor & equipment',[2.5,10],'Lava Sea Creatures'],
+ ['sorrow','Sorrow Helmet','Armor & equipment',[5,10],'Ghosts'],
+ ['fleece','Golden Fleece','Armor & equipment',[['Worn',5]],''],
+ ['bracelet','Shriveled Bracelet','Armor & equipment',[['Worn',5]],'Arachne, Broodmother, Tarantula Broodfather'],
+ ['rev','Sword of Revelations','Weapons',[['Held',5]],''],
+ ['daed','Daedalus Blade (fragged)','Weapons',[0.1,46],''],
+ ['shuriken','Extremely Real Shuriken','Weapons',[['Used',5]],''],
+ ['looting','Looting','Enchantments',[2.5,25],''],
+ ['haban','Habanero Tactics','Enchantments',[4,20],'Needs Smoldering Polarization'],
+ ['bobbin',"Bobbin' Time",'Enchantments',[1,20],'Sea Creatures'],
+ ['griffin',"Griffin pet (King of Kings)",'Pets',[0.1,10],''],
+ ['yeti','Baby Yeti pet (Frosty Familiarity)','Pets',[0.1,10],'Winter Sea Creatures'],
+ ['mole','Mole pet (Magnetic Nose)','Pets',[0.1,10],'Automatons'],
+ ['mega','Megalodon pet (Blood Scent)','Pets',[0.1,10],'Sharks'],
+ ['fourfish','Four-Eyed Fish (pet item)','Pets',[['Equipped',5]],''],
+ ['petscore','Pet Score','Stats & account',[['10',1],['25',2],['50',3],['75',4],['100',5],['130',6],['175',7],['225',8],['275',9],['325',10],['375',11],['450',12],['500',13]],''],
+ ['combat','Combat skill','Stats & account',[0.1,20],''],
+ ['cshop','Community Shop upgrades','Stats & account',[['1',1],['2',2],['3',3],['4',4],['5',5]],''],
+ ['beacon','Beacon','Stats & account',[0.5,3],''],
+ ['cinder','Cinderbat Shard (Magic Find attribute)','Stats & account',[0.5,5],''],
+ ['diana',"Doug: Diana's Favor",'Stats & account',[1,3],'Mythological'],
+ ['denture',"Doug: Denture Collector",'Stats & account',[1,3],''],
+ ['best','Bestiary','Stats & account',[3,75],'That mob, outside the Rift'],
+ ['slay','Slayer level','Stats & account',[1,10],'Slayer bosses'],
+ ...[['Mythological','Minotaur'],['Magmatic','Lava Flame'],['Animal','Wild Hog'],['Frozen','Billygoat'],['Arthropod','Black Widow'],['Subterranean','Chuckwalla'],['Undead','Drowned'],['Aquatic','Giant Water Bug'],['Critter','Hewver'],['Woodland','Hideonfloor'],['Arcane','Hideonwall'],['Elusive','Hideyho'],['Cubic','Hivethief'],['Airborne','Parakeet'],['Construct','Wiki Tiki'],["Fisher's",'Giant Isopod'],["Forager's",'Silkbreeze']].map(([t,s])=>['att_'+t.replace(/\W/g,''),t+' Fortune ('+s+' Shard)','Attributes',[0.5,5],t==="Fisher's"?'Fishing islands':t==="Forager's"?'Foraging islands':t+' mobs']),
+ ['aatrox',"Aatrox: Pathfinder",'Mayors',[['Active',20]],''],
+];
+const MFD={on:{},val:{},sit:true,jerry:false,mode:'chance',base:1,amt:1,mf:null,kills:100,preset:''};
+let MF;try{MF={...MFD,...JSON.parse(localStorage.getItem('hyskycalc-mf')||'{}')}}catch(e){MF={...MFD}}
+const saveMF=()=>{try{localStorage.setItem('hyskycalc-mf',JSON.stringify(MF))}catch(e){}};
+const mfVal=s=>{const o=s[3];const v=MF.val[s[0]];if(typeof o[0]==='number'){const x=v==null?o[1]:+v;return Math.max(0,Math.min(o[1]*2,x||0))}const t=o.find(x=>x[0]===v)||o[o.length-1];return t[1]};
+function mfTotal(){let gen=0,sit=0;for(const s of MFS){if(!MF.on[s[0]])continue;if(s[4]){if(MF.sit)sit+=mfVal(s)}else gen+=mfVal(s)}const tot=Math.min(500,gen*(MF.jerry?1.1:1)+sit);return{gen,sit,tot}}
+function renderMFList(){const groups=[...new Set(MFS.map(s=>s[2]))];const T=mfTotal();
+ $('#mfl').innerHTML=`<div class="stat"><div><span class="lab">Your Magic Find</span><b class="gold" id="mf-tot">${fmt(T.tot,1)}</b></div><div><span class="lab">Always on</span><b>${fmt(T.gen,1)}</b></div><div><span class="lab">Situational</span><b>${fmt(T.sit,1)}</b></div></div>
+ <div class="card"><div class="row"><button class="pill" id="mf-all">Check all</button><button class="pill" id="mf-none">Uncheck all</button>${chk('mf-sit','Count situational sources',MF.sit)}${chk('mf-jerry',"Jerry's Statspocalypse (+10% of always-on MF)",MF.jerry)}</div>
+ ${groups.map(g=>`<h3 style="margin-top:22px">${esc(g)}</h3><div class="mfgrid">${MFS.filter(s=>s[2]===g).map(s=>{const o=s[3];const ctl=typeof o[0]==='number'?`<input type="number" data-mv="${s[0]}" value="${MF.val[s[0]]??o[1]}" min="0" step="0.1" title="${o[0]} to ${o[1]}">`:o.length>1?`<select data-mv="${s[0]}">${o.map(x=>`<option${(MF.val[s[0]]??o[o.length-1][0])===x[0]?' selected':''} value="${esc(x[0])}">${esc(x[0])} (+${x[1]})</option>`).join('')}</select>`:`<span class="note">+${o[0][1]}</span>`;
+  return `<div class="mfi${MF.on[s[0]]?' on':''}"><label class="chk"><input type="checkbox" data-mc="${s[0]}"${MF.on[s[0]]?' checked':''}><div><div>${esc(s[1])}</div>${s[4]?`<div class="ing">Only: ${esc(s[4])}</div>`:''}${typeof o[0]==='number'?`<div class="ing">${o[0]} to ${o[1]} MF</div>`:''}</div></label>${ctl}</div>`}).join('')}</div>`).join('')}
+ <p class="note">Final MF = always-on MF × (1 + multipliers) + situational MF, capped at 500. Tiered items use the wiki's ranges; where the wiki gives only a range, type your own value. Source: Hypixel SkyBlock Wiki, Magic Find page.</p></div>`;
+ document.querySelectorAll('#mfl [data-mc]').forEach(c=>c.onchange=()=>{MF.on[c.dataset.mc]=c.checked;saveMF();renderMFList()});
+ document.querySelectorAll('#mfl [data-mv]').forEach(c=>c.onchange=()=>{MF.val[c.dataset.mv]=c.value;saveMF();renderMFList()});
+ $('#mf-all').onclick=()=>{MFS.forEach(s=>MF.on[s[0]]=true);saveMF();renderMFList()};$('#mf-none').onclick=()=>{MF.on={};saveMF();renderMFList()};
+ $('#mf-sit').onchange=e=>{MF.sit=e.target.checked;saveMF();renderMFList()};$('#mf-jerry').onchange=e=>{MF.jerry=e.target.checked;saveMF();renderMFList()};
+ renderMFCalc(true)}
+function mfPresets(){const o=[];for(const [k,S0] of Object.entries(D2.SL))for(const [t,T] of Object.entries(S0.t))for(const d of T.d)if(d.c>0&&d.c<0.05)o.push([k+'|'+t+'|'+d.id,S0.n+' '+ROMAN[t]+': '+(D2.DN[d.id]||d.id),d.c*100,d.q]);return o}
+let MFP=null;
+function renderMFCalc(keepForm){if(!MFP)MFP=mfPresets();const T=mfTotal();const mf=MF.mf==null||MF.mf===''?T.tot:+MF.mf;
+ if(!keepForm||!$('#mf-base')){$('#mfc').innerHTML=`<h3>Drop</h3><div class="fields"><label class="f"><span>Preset (slayer rare drops)</span><select id="mf-pre"><option value="">Custom drop</option>${MFP.map(p=>`<option value="${esc(p[0])}"${MF.preset===p[0]?' selected':''}>${esc(p[1])}</option>`).join('')}</select></label>
+  <label class="f"><span>Base chance as</span><select id="mf-mode"><option value="chance"${MF.mode==='chance'?' selected':''}>Percent (%)</option><option value="one"${MF.mode==='one'?' selected':''}>1 in N</option></select></label>
+  <label class="f"><span id="mf-bl">${MF.mode==='one'?'1 in …':'Base chance (%)'}</span><input type="number" id="mf-base" value="${MF.base}" min="0" step="any"></label>
+  ${num('mf-amt','Amount per drop',MF.amt,1,1e6)}
+  <label class="f"><span>Magic Find (empty = from your list)</span><input type="number" id="mf-mf" value="${MF.mf??''}" placeholder="${fmt(T.tot,1)}" min="0" max="500" step="0.1"></label>
+  ${num('mf-kills','Kills / attempts',MF.kills,1,1e7)}</div>`;
+  const rd=()=>{MF.mode=$('#mf-mode').value;MF.base=+$('#mf-base').value||0;MF.amt=Math.max(1,+$('#mf-amt').value||1);MF.mf=$('#mf-mf').value===''?null:+$('#mf-mf').value;MF.kills=Math.max(1,+$('#mf-kills').value||1);saveMF();renderMFCalc(true)};
+  ['mf-base','mf-amt','mf-mf','mf-kills'].forEach(id=>{$('#'+id).oninput=rd});
+  $('#mf-mode').onchange=()=>{const p=MF.mode==='one'?(MF.base>0?100/MF.base:0):MF.base;MF.mode=$('#mf-mode').value;MF.base=MF.mode==='one'?(p>0?+(100/p).toPrecision(6):0):+p.toPrecision(6);MF.preset='';saveMF();renderMFCalc(false)};
+  $('#mf-pre').onchange=()=>{MF.preset=$('#mf-pre').value;const p=MFP.find(x=>x[0]===MF.preset);if(p){MF.mode='chance';MF.base=+p[2].toPrecision(6);MF.amt=p[3]}saveMF();renderMFCalc(false)}}
+ const p=Math.max(0,MF.mode==='one'?(MF.base>0?1/MF.base:0):MF.base/100);const capMF=Math.min(500,Math.max(0,mf));
+ let out;if(p>=1){const extra=capMF/100;out=`<div class="hero"><div><div class="lab">Guaranteed drop with ${fmt(capMF,1)} Magic Find</div><div class="big num">${fmt(MF.amt*(1+extra),2)}</div><div class="lab">average per kill (${fmt(MF.amt*(1+Math.floor(extra)))} guaranteed, ${fmt((extra%1)*100,0)}% chance of ${fmt(MF.amt)} more)</div></div></div>`}
+ else{const x=p*(1+capMF/100);const g=Math.floor(x),fr=x-g;const pe=Math.min(1,x);const perKill=x*MF.amt;const atLeast=k=>g>=1?1:1-Math.pow(1-fr,k);const killsFor=q=>g>=1?1:fr>0?Math.ceil(Math.log(1-q)/Math.log(1-fr)):Infinity;const K=MF.kills;
+  out=`<div class="hero"><div><div class="lab">Your chance with ${fmt(capMF,1)} Magic Find</div><div class="big num">${pe>=0.01?fmt(pe*100,3)+'%':'1 in '+fmt(1/pe)}</div><div class="lab">${p>0?'base '+(p>=0.01?fmt(p*100,3)+'%':'1 in '+fmt(1/p))+' · '+(pe>=0.01?'1 in '+fmt(1/pe,1):fmt(pe*100,4)+'%')+' · ×'+fmt(1+capMF/100,2)+' vs no MF':'Enter a base chance'}</div></div></div>
+  <div class="kv" style="margin-top:14px"><div><span class="lab">Expected drops in ${fmt(K)} kills</span><b>${fmt(perKill*K,2)}</b></div><div><span class="lab">Chance of at least one in ${fmt(K)}</span><b>${fmt(atLeast(K)*100,2)}%</b></div><div><span class="lab">Kills for 50% / 90% / 99%</span><b style="font-size:18px">${[.5,.9,.99].map(q=>isFinite(killsFor(q))?fmt(killsFor(q)):'–').join(' / ')}</b></div><div><span class="lab">Same as without MF (${fmt(K)} kills)</span><b>${fmt(p*MF.amt*K,2)}</b></div></div>
+  ${g>=1?`<p class="note">Above 100%: ${fmt(g)} guaranteed copies plus a ${fmt(fr*100,1)}% chance of one more per kill.</p>`:''}`}
+ $('#mfr').innerHTML=out+`<p class="note">Formula from the wiki: chance × (1 + MF/100); the whole part is guaranteed, the rest is the chance of one more. Drops at 100% get MF as an extra-set chance. MF is capped at 500. Some drops ignore Magic Find (for example many dungeon chest items); slayer RNG meter and pet luck are not included here.</p>`}
+function showMFSub(s){MF.sub=s;saveMF();document.querySelectorAll('[data-mfs]').forEach(b=>b.classList.toggle('on',b.dataset.mfs===s));$('#mf-calc').classList.toggle('hide',s!=='calc');$('#mf-list').classList.toggle('hide',s!=='list');if(s==='list')renderMFList();else renderMFCalc(false)}
+document.querySelectorAll('[data-mfs]').forEach(b=>b.onclick=()=>showMFSub(b.dataset.mfs));
+
 // ---------- navigation ----------
-const PAGES=[['minions','Minions','<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>'],['bazaar','Bazaar Flips','<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'],['craft','Craft Flips','<path d="M14 4l6 6-9 9H5v-6zM12 6l6 6"/>'],['slayers','Slayers','<path d="M5 19L19 5M14 5h5v5M5 14l5 5"/>'],['fishing','Fishing','<path d="M3 12c4-6 10-6 14 0-4 6-10 6-14 0zM17 12l4-3v6z"/>'],['fusing','Fusing','<path d="M12 3l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/>']];
+const PAGES=[['minions','Minions','<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>'],['bazaar','Bazaar Flips','<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'],['craft','Craft Flips','<path d="M14 4l6 6-9 9H5v-6zM12 6l6 6"/>'],['slayers','Slayers','<path d="M5 19L19 5M14 5h5v5M5 14l5 5"/>'],['magic','Magic Find','<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>'],['fishing','Fishing','<path d="M3 12c4-6 10-6 14 0-4 6-10 6-14 0zM17 12l4-3v6z"/>'],['fusing','Fusing','<path d="M12 3l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/>']];
 const navHtml=PAGES.map(([k,l,ic])=>`<button class="nav" data-p="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${l}${k==='fishing'?'<span class="soon">soon</span>':''}</button>`).join('');
 $('#nav').innerHTML=navHtml;$('#mtop').innerHTML=navHtml;
 function showPage(p){if(!PAGES.some(x=>x[0]===p))p='minions';S.page=p;save();document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
